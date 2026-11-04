@@ -26,6 +26,8 @@ jobs:
           node --check sw.js
       - name: Tests du moteur de motion design
         run: node tests/unit-motion.js
+      - name: Tests du service worker (hors ligne)
+        run: node tests/unit-sw.js
       - name: Lancer les tests
         working-directory: tests
         run: node run-e2e.js

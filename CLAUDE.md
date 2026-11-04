@@ -90,6 +90,7 @@ cd tests && npm install --no-audit --no-fund          # une fois par machine (Pl
 CHROMIUM_PATH=/opt/pw-browsers/chromium node tests/run-e2e.js                 # tout (≈ 15 min)
 ONLY=styles|compositor|phone|background CHROMIUM_PATH=/opt/pw-browsers/chromium node tests/run-e2e.js
 node tests/unit-motion.js                                                     # moteur d'animation (secondes)
+node tests/unit-sw.js                                                         # service worker : cache hors ligne, réseau en erreur
 SAVE_VIDEO=/chemin/finale.mp4 ONLY=phone CHROMIUM_PATH=… node tests/run-e2e.js # garde la vidéo finale (+ -carre.mp4) à regarder
 ```
 

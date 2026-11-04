@@ -140,7 +140,9 @@ function bgJournal(id, job, n, done, failed) {
     bgLastNote = note; log(note);
     job.scenes.filter(sc => sc.status === 'failed' && !bgFailedNoted.has(id + ':' + sc.index)).forEach(sc => {
         bgFailedNoted.add(id + ':' + sc.index);
-        log('Arrière-plan : scène ' + (sc.index + 1) + ' en échec · ' + String(sc.error || 'raison inconnue').slice(0, 160));
+        // seulement le code ou le début de la raison : la réponse d'Agnes peut citer le texte de la scène
+        const why = String(sc.error || 'raison inconnue'), code = why.match(/^HTTP \d+/);
+        log('Arrière-plan : scène ' + (sc.index + 1) + ' en échec · ' + (code ? code[0] : why.slice(0, 60)));
     });
 }
 async function pollBackgroundJob() {

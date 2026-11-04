@@ -38,12 +38,14 @@ const SCRIPT_SENTINELLES = {
 // Fichier manquant : noté, puis l'appli se recharge une seule fois (le réseau est souvent revenu) ; sinon elle démarre
 // quand même sans ce fichier et le dit. Renvoie false si un rechargement est lancé.
 function verifierScripts() {
-    const manquants = [...new Set([...scriptsEnEchec, ...Object.keys(SCRIPT_SENTINELLES).filter(s => typeof window[SCRIPT_SENTINELLES[s]] !== 'function')])];
-    let deja = null; try { deja = sessionStorage.getItem('cartoon_rechargement'); } catch (e) {}
-    if (!manquants.length) { if (deja) try { sessionStorage.removeItem('cartoon_rechargement'); } catch (e) {} return true; }
-    journal('ERREUR', 'Fichier de l\'appli non chargé : ' + manquants.join(', ') + (deja ? ' (encore après rechargement)' : ' (réseau coupé ?) : rechargement'));
-    if (!deja) { try { sessionStorage.setItem('cartoon_rechargement', '1'); location.reload(); return false; } catch (e) {} }
-    setTimeout(() => showToast('Une partie de l\'appli n\'a pas pu se charger : ferme-la et rouvre-la', 'error', 8000), 800);
+    const coreOk = typeof scriptsEnEchec !== 'undefined' && typeof journal === 'function';   // core.js lui-même manquant
+    const manquants = [...new Set([...(coreOk ? scriptsEnEchec : ['core.js']), ...Object.keys(SCRIPT_SENTINELLES).filter(s => typeof window[SCRIPT_SENTINELLES[s]] !== 'function')])];
+    // drapeau daté : un rechargement de plus d'une minute ne compte plus (un nouvel échec plus tard a droit à son essai)
+    let deja = false; try { const t = +sessionStorage.getItem('cartoon_rechargement'); deja = !!t && Date.now() - t < 60000; } catch (e) {}
+    if (!manquants.length) { try { sessionStorage.removeItem('cartoon_rechargement'); } catch (e) {} return true; }
+    if (coreOk) journal('ERREUR', 'Fichier de l\'appli non chargé : ' + manquants.join(', ') + (deja ? ' (encore après rechargement)' : ' (réseau coupé ?) : rechargement'));
+    if (!deja) { try { sessionStorage.setItem('cartoon_rechargement', String(Date.now())); location.reload(); return false; } catch (e) {} }
+    if (coreOk) setTimeout(() => showToast('Une partie de l\'appli n\'a pas pu se charger : ferme-la et rouvre-la', 'error', 8000), 800);
     return true;
 }
 
