@@ -24,7 +24,31 @@ function showCloudConfigRow(provider) {
     input.placeholder = examples[provider] || '';
 }
 
+// 9.3 : une fonction de chaque fichier de l'appli ; si elle manque, le fichier n'a pas été chargé ou exécuté
+// (rapport iPhone du 4 nov. : « Can't find variable: renderBoite » avait arrêté tout le démarrage). verif.sh contrôle la liste.
+const SCRIPT_SENTINELLES = {
+    'motion.js': 'cubicBezier', 'voices.js': 'saveElevenLabsKey', 'scenes.js': 'splitScriptIntoScenes', 'claude.js': 'getClaudeKey',
+    'settings.js': 'prepareFitVoice', 'media.js': 'layoutDrawing', 'generation.js': 'saveProject', 'render.js': 'loadScriptOnce',
+    'montage.js': 'montageNow', 'exports.js': 'generateShortsVersion', 'studio.js': 'sceneEdit', 'growth.js': 'checkFacts',
+    'navigation.js': 'navRender', 'projects.js': 'getProjects', 'integrations.js': 'createDIDTalk', 'compositor.js': 'createVideoProcessor',
+    'quality.js': 'photoSig', 'graphics.js': 'iconShape', 'trace.js': 'traceInkMask', 'transitions.js': 'transitionGl',
+    'stickers.js': 'stickerUi', 'channel.js': 'getCharter', 'puppet.js': 'castSig', 'deform.js': 'arapSparse',
+    'director.js': 'draftUsesVoice', 'testlog.js': 'testlogLoad', 'boite.js': 'boiteCle'
+};
+// Fichier manquant : noté, puis l'appli se recharge une seule fois (le réseau est souvent revenu) ; sinon elle démarre
+// quand même sans ce fichier et le dit. Renvoie false si un rechargement est lancé.
+function verifierScripts() {
+    const manquants = [...new Set([...scriptsEnEchec, ...Object.keys(SCRIPT_SENTINELLES).filter(s => typeof window[SCRIPT_SENTINELLES[s]] !== 'function')])];
+    let deja = null; try { deja = sessionStorage.getItem('cartoon_rechargement'); } catch (e) {}
+    if (!manquants.length) { if (deja) try { sessionStorage.removeItem('cartoon_rechargement'); } catch (e) {} return true; }
+    journal('ERREUR', 'Fichier de l\'appli non chargé : ' + manquants.join(', ') + (deja ? ' (encore après rechargement)' : ' (réseau coupé ?) : rechargement'));
+    if (!deja) { try { sessionStorage.setItem('cartoon_rechargement', '1'); location.reload(); return false; } catch (e) {} }
+    setTimeout(() => showToast('Une partie de l\'appli n\'a pas pu se charger : ferme-la et rouvre-la', 'error', 8000), 800);
+    return true;
+}
+
 (function init() {
+    if (!verifierScripts()) return;   // rechargement en cours
     // Sections collapsibles
     document.querySelectorAll('[data-toggle]').forEach(h => h.addEventListener('click', () => document.getElementById(h.dataset.toggle).classList.toggle('open')));
 
@@ -312,8 +336,9 @@ function showCloudConfigRow(provider) {
     // 9.2 : boîte à vidéo pour Claude (n'invalide pas le storyboard, contrairement à bindToggle)
     state.boiteOn = getLS(STORAGE.BOITE_ON) !== '0';
     const boiteToggle = document.getElementById('boite-toggle');
-    if (boiteToggle) { boiteToggle.checked = state.boiteOn; boiteToggle.addEventListener('change', () => { state.boiteOn = boiteToggle.checked; setLS(STORAGE.BOITE_ON, state.boiteOn ? '1' : '0'); renderBoite(); }); }
-    renderBoite();
+    const boiteOk = typeof renderBoite === 'function';   // fichier boite.js absent : le reste démarre quand même
+    if (boiteToggle) { boiteToggle.checked = state.boiteOn; boiteToggle.addEventListener('change', () => { state.boiteOn = boiteToggle.checked; setLS(STORAGE.BOITE_ON, state.boiteOn ? '1' : '0'); if (boiteOk) renderBoite(); }); }
+    if (boiteOk) renderBoite();
     bindToggle('trace-toggle', 'TRACE', 'traceDrawings', false);   // Agnes Image peut-être payante : coupé tant que le prix n'est pas vérifié
     bindToggle('fastexport-toggle', 'FAST_EXPORT', 'fastExport', true, () => { state.exportCache = {}; });
     const fx = document.getElementById('fastexport-hint'); if (fx) fx.textContent = webcodecsAvailable() ? '✅ Disponible sur cet appareil' : 'Pas disponible sur cet appareil (iOS 26 ou plus récent requis) : montage classique';

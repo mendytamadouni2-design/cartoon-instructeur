@@ -1437,8 +1437,8 @@ async function testCompositor(browser) {
             r.name = saved?.name || '';
             r.sections = ['## Fiche du test', '## Résumé automatique', '## Appareil', '## Chronologie complète', '## Journal de l\'appli'].every(h => t.includes(h));
             r.content = t.includes('deform-select = off') && t.includes('tl-champ-essai texte modifié (') && t.includes('#journal-copy-btn') && t.includes('Erreur simulée du test') && /api\.elevenlabs\.io\/v1\/user\/subscription → ÉCHEC/.test(t)
-                && t.includes('Montage essai') && t.includes('1 lentes') && t.includes('❌ **Personnage vivant**') && t.includes('saccade au début') && t.includes('webgl') && t.includes('réouverture');
-            r.missing = ['deform-select = off', 'tl-champ-essai texte modifié (', '#journal-copy-btn', 'Erreur simulée du test', 'Montage essai', '1 lentes', '❌ **Personnage vivant**', 'saccade au début', 'webgl', 'réouverture'].filter(x => !t.includes(x)).concat(/api\.elevenlabs\.io\/v1\/user\/subscription → ÉCHEC/.test(t) ? [] : ['service ÉCHEC']);
+                && t.includes('Montage essai') && t.includes('1 lentes') && t.includes('❌ **Personnage vivant**') && t.includes('saccade au début') && t.includes('webgl') && t.includes('réouverture') && t.includes('policeFeutre : true');
+            r.missing = ['deform-select = off', 'tl-champ-essai texte modifié (', '#journal-copy-btn', 'Erreur simulée du test', 'Montage essai', '1 lentes', '❌ **Personnage vivant**', 'saccade au début', 'webgl', 'réouverture', 'policeFeutre : true'].filter(x => !t.includes(x)).concat(/api\.elevenlabs\.io\/v1\/user\/subscription → ÉCHEC/.test(t) ? [] : ['service ÉCHEC']);
             r.secret = /sk-ant-api03|sk_0123456789|xi-api-key|Fusion secrète|ZZtop9876543|a1b2c3d4a1b2c3d4/.test(t);
             r.masked = t.includes('relais.test/jobs/[id]') && /appui +« videos »/.test(t);
             r.unhooked = !window.fetch.isTestlog && testRec.active === false;
@@ -1480,6 +1480,29 @@ async function testCompositor(browser) {
     check(pup.only && pup.video && pup.timeline === 2 && pup.agnes === 0 && pup.dur > 1,'personnage stable + voix ElevenLabs : vidéo montée sans aucune scène Agnes (' + (pup.dur || 0).toFixed(1) + ' s)');
     check(errors.length === 0, 'aucune erreur JavaScript' + (errors.length ? ' : ' + errors.join(' | ') : ''));
     await ctx.close();
+
+    // 9.3 (rapport iPhone du 4 nov. : « Can't find variable: renderBoite ») : un fichier de l'appli qui ne se charge pas
+    // au retour dans l'appli ne doit plus arrêter le démarrage ; il est noté et l'appli se recharge une fois
+    const robust = {};
+    for (const mode of ['une fois', 'toujours']) {
+        const c2 = await browser.newContext({ serviceWorkers: 'block', ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 } });
+        await routeEmoji(c2);
+        let fails = 0;
+        await c2.route(ORIGIN + '/**', route => {
+            if (/\/js\/boite\.js/.test(route.request().url()) && (mode === 'toujours' || fails === 0)) { fails++; return route.abort('failed'); }
+            return serveApp(route);
+        });
+        const p2 = await c2.newPage(), errs2 = [];
+        p2.on('pageerror', e => errs2.push(e.message));
+        await p2.goto(ORIGIN + '/index.html');
+        await p2.waitForFunction(() => typeof journalText === 'function' && /Cartoon Instructeur prêt/.test(journalText()), null, { timeout: 20000 }).catch(() => {});
+        await p2.waitForTimeout(500);
+        robust[mode] = { fails, errs: errs2.length, ...await p2.evaluate(() => ({ ready: /Cartoon Instructeur prêt/.test(journalText()), boite: typeof renderBoite === 'function', note: /Fichier de l'appli non chargé : boite\.js/.test(journalText()) })) };
+        await c2.close();
+    }
+    const r1 = robust['une fois'], r2 = robust['toujours'];
+    check(r1.ready && r1.boite && r1.note && r1.fails === 1 && r1.errs === 0 && r2.ready && !r2.boite && r2.note && r2.fails === 2 && r2.errs === 0,
+        'fichier de l\'appli non chargé (réseau coupé au retour) : noté, appli rechargée une fois, démarrage jamais bloqué (' + JSON.stringify(robust) + ')');
 }
 
 async function testBackground(browser) {
@@ -1515,6 +1538,8 @@ async function testBackground(browser) {
     await page2.goto(ORIGIN + '/index.html');
     await page2.waitForSelector('#home-finish-btn', { timeout: 60000 });
     check(await page2.evaluate(() => state.images.length === 1), 'à la réouverture : Accueil « Terminer la vidéo », photo du personnage gardée');
+    const bgLog = await page2.evaluate(() => journalText().split('\n').filter(l => l.includes('Arrière-plan : ')));
+    check(bgLog.some(l => /Arrière-plan : done · 3\/3 scènes prêtes/.test(l)), 'avancement de la génération en arrière-plan noté dans le journal (' + bgLog.slice(-3).map(l => l.slice(15, 80)).join(' | ') + ')');
     check(counters.agnes.length === 3 && counters.agnes[2].image.startsWith('data:image/jpeg'), 'pose choisie par Claude envoyée pour la scène 3');
     await page2.click('#home-finish-btn');
     await page2.waitForSelector('#video-preview.visible', { timeout: 300000 });

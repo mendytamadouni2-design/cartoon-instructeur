@@ -129,6 +129,20 @@ async function startBackgroundGeneration() {
     }
 }
 function scheduleBgPoll(ms) { clearTimeout(bgPollTimer); bgPollTimer = setTimeout(pollBackgroundJob, ms); }
+// 9.3 : l'avancement de la génération en arrière-plan est noté dans le journal à chaque changement
+// (le rapport de test du 4 nov. ne disait pas où en étaient les scènes)
+let bgLastNote = '';
+const bgFailedNoted = new Set();
+function bgJournal(id, job, n, done, failed) {
+    const note = 'Arrière-plan : ' + job.status + ' · ' + done + '/' + n + ' scènes prêtes' + (failed ? ', ' + failed + ' en échec' : '')
+        + (job.message ? ' · ' + String(job.message).slice(0, 120) : '');
+    if (note === bgLastNote) return;
+    bgLastNote = note; log(note);
+    job.scenes.filter(sc => sc.status === 'failed' && !bgFailedNoted.has(id + ':' + sc.index)).forEach(sc => {
+        bgFailedNoted.add(id + ':' + sc.index);
+        log('Arrière-plan : scène ' + (sc.index + 1) + ' en échec · ' + String(sc.error || 'raison inconnue').slice(0, 160));
+    });
+}
 async function pollBackgroundJob() {
     const saved = getJSON(STORAGE.BG_JOB);
     if (!saved || saved.finished || !getProxyUrl() || bgPolling) return;
@@ -142,6 +156,7 @@ async function pollBackgroundJob() {
         const n = job.scenes.length;
         const done = job.scenes.filter(sc => sc.status === 'done').length;
         const failed = job.scenes.filter(sc => sc.status === 'failed').length;
+        bgJournal(saved.id, job, n, done, failed);
         if (job.status === 'done') {
             await loadBackgroundResults(saved, job);
             bgUI({ title: '✅ Tes scènes sont prêtes !', text: done + '/' + n + ' scènes générées' + (failed ? ' (' + failed + ' en échec)' : '') + '. Appuie sur le bouton et garde l\'appli ouverte 1 à 2 minutes pour le montage.', pct: 100, ready: true, running: false });

@@ -59,7 +59,8 @@ async function testlogDevice() {
     try { if (typeof VideoEncoder !== 'undefined') d.h264 = !!(await VideoEncoder.isConfigSupported({ codec: 'avc1.640028', width: 1080, height: 1920, bitrate: 10e6, framerate: 30 })).supported; } catch (e) { d.h264 = 'erreur'; }
     try { if (typeof AudioEncoder !== 'undefined') d.aac = !!(await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 })).supported; } catch (e) { d.aac = 'erreur'; }
     d.enregistreur = typeof MediaRecorder !== 'undefined' ? ['video/mp4', 'video/webm'].filter(t => MediaRecorder.isTypeSupported(t)).join(', ') || 'aucun format' : 'absent';
-    try { d.policeFeutre = document.fonts.check('40px "Permanent Marker"'); } catch (e) {}
+    // la police n'est chargée qu'au premier usage : la demander d'abord (sinon « false » même quand elle est là)
+    try { d.policeFeutre = await Promise.race([document.fonts.load('40px "Permanent Marker"').then(f => f.length > 0 && document.fonts.check('40px "Permanent Marker"')), new Promise(r => setTimeout(() => r('pas chargée en 4 s'), 4000))]); } catch (e) { d.policeFeutre = 'erreur : ' + e.message; }
     try { const est = await navigator.storage?.estimate?.(); if (est) d.stockage = Math.round(est.usage / 1e6) + ' Mo utilisés sur ' + Math.round(est.quota / 1e6); } catch (e) {}
     try { d.cache = (await caches.keys()).join(', '); d.serviceWorker = !!navigator.serviceWorker?.controller; } catch (e) {}
     d.cles = ['AGNES_KEY', 'CLAUDE_KEY', 'ELEVENLABS_KEY'].filter(k => getLS(STORAGE[k])).map(k => k.replace('_KEY', '').toLowerCase()).join(', ') || 'aucune';

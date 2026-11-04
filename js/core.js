@@ -19,6 +19,7 @@ const MAX_POLL_ATTEMPTS = 100;
 // Historique des versions (affiché en bas de l'accueil). Règle : grosse mise à jour → X.0, petite → X.1, X.2…
 // Ajouter la nouvelle version EN PREMIER à chaque mise en ligne.
 const APP_VERSIONS = [
+    { num: '9.3', date: '2026-11-04', note: 'Corrections du test iPhone du 4 novembre : si un fichier de l\'appli ne se charge pas quand tu reviens dans l\'appli (réseau coupé), elle se recharge toute seule une fois au lieu de rester à moitié démarrée. L\'enregistreur de test vérifie vraiment la police feutre et note l\'avancement de la génération en arrière-plan (scènes prêtes, scènes en échec).' },
     { num: '9.2', date: '2026-10-19', note: 'Boîte à vidéo pour Claude : chaque vidéo finie est déposée sur ton serveur Cloudflare (une seule à la fois). Dis à Claude « regarde ma dernière vidéo » : il la regarde (images, son, saccades), te fait un rapport, puis vide la boîte. Réglages → Aide et journal → « Boîte à vidéo pour Claude » : copie la clé une seule fois dans les réglages de ton environnement Claude.' },
     { num: '9.1', date: '2026-10-10', note: 'Enregistreur de test : Réglages → Aide et journal → « Démarrer l\'enregistrement du test ». L\'appli note ce que tu fais, les erreurs, la vitesse des montages et les appels aux services (jamais tes clés ni tes textes), avec une fiche à cocher ; à la fin, un rapport à télécharger et à envoyer dans la conversation. « Vraies illustrations » coupé par défaut : Agnes Image pourrait coûter ≈ 0,003 $ par image (prix à vérifier), et chaque image est maintenant comptée dans les dépenses' },
     { num: '9.0', date: '2026-10-10', note: 'Personnage vivant : le personnage stable n\'est plus une image rigide — un maillage déformable « aussi rigide que possible » (repris d\'EffectCraft) fait pencher et hocher la tête quand il parle et plier doucement le corps au-dessus des pieds, sans aucun appel payant ; réglage « Personnage rigide » pour revenir à avant' },
@@ -237,6 +238,9 @@ window.addEventListener('error', e => {
     journal('ERREUR', msg);
 });
 window.addEventListener('unhandledrejection', e => journal('ERREUR', 'promesse : ' + ((e.reason && e.reason.message) || e.reason)));
+// 9.3 : un fichier de l'appli qui ne se charge pas (réseau coupé au retour dans l'appli) est repéré ; init.js recharge l'appli une fois
+const scriptsEnEchec = [];
+window.addEventListener('error', e => { const t = e.target; if (t && t.tagName === 'SCRIPT' && t.src) scriptsEnEchec.push(t.src.split('/').pop().split('?')[0]); }, true);
 const log = msg => { console.log('[Cartoon] ' + msg); journal('info', msg); };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const randomItem = arr => arr[Math.floor(Math.random() * arr.length)];
