@@ -31,8 +31,7 @@ untracked=$(git ls-files --others --exclude-standard | grep -v node_modules | xa
 [ -z "$untracked" ] || ko "clé API possible dans un fichier non suivi : $untracked"
 
 # 4. cohérence de livraison
-vs=$(grep -o '?v=[0-9]*' index.html | sort -u)
-[ "$(echo "$vs" | wc -l)" = "1" ] && ok "un seul ?v= dans index.html (${vs#?v=})" || ko "plusieurs ?v= dans index.html : $(echo $vs)"
+node tools/empreintes.js --verifier > /tmp/verif-empreintes.log 2>&1 && ok "empreintes des fichiers à jour (?v= par fichier)" || ko "empreintes périmées, lancer node tools/empreintes.js : $(head -3 /tmp/verif-empreintes.log | tr '\n' ' ')"
 miss=""; for s in $(grep -o 'src="js/[^"?]*' index.html | sed 's/src="//'); do grep -q "'./$s'" sw.js || miss="$miss $s"; done
 [ -z "$miss" ] && ok "chaque script de index.html est dans APP_FILES (sw.js)" || ko "absents de APP_FILES :$miss"
 # 9.3 : chaque script (sauf core.js et init.js) a sa fonction témoin dans SCRIPT_SENTINELLES (init.js), et elle existe
@@ -40,7 +39,7 @@ sent=$(node -e "
 const fs=require('fs'),idx=fs.readFileSync('index.html','utf8'),init=fs.readFileSync('js/init.js','utf8');
 const m=init.match(/const SCRIPT_SENTINELLES = (\{[\s\S]*?\});/); if(!m){console.log('SCRIPT_SENTINELLES introuvable');process.exit()}
 const map=Function('return '+m[1])(), out=[];
-for(const f of [...idx.matchAll(/<script src=\"js\/([a-z0-9]+\.js)/g)].map(x=>x[1]).filter(f=>f!=='core.js'&&f!=='init.js')){
+for(const f of [...idx.matchAll(/<script[^>]*src=\"js\/([a-z0-9]+\.js)/g)].map(x=>x[1]).filter(f=>f!=='core.js'&&f!=='init.js')){
   if(!map[f]){out.push(f+' sans témoin');continue}
   if(!new RegExp('^(async )?function '+map[f]+'\\\\b','m').test(fs.readFileSync('js/'+f,'utf8')))out.push(f+' : '+map[f]+' introuvable');
 }
@@ -63,13 +62,14 @@ if [ $LIV = 1 ]; then
   if git rev-parse -q --verify origin/main >/dev/null; then
     [ "$(grep -o "CACHE = '[^']*'" sw.js)" != "$(git show origin/main:sw.js | grep -o "CACHE = '[^']*'")" ] && ok "CACHE de sw.js changé" || ko "CACHE de sw.js identique à main"
     [ "$(grep -m1 -o "num: '[^']*'" js/core.js)" != "$(git show origin/main:js/core.js | grep -m1 -o "num: '[^']*'")" ] && ok "nouvelle version en tête d'APP_VERSIONS ($(grep -m1 -o "num: '[^']*'" js/core.js))" || ko "APP_VERSIONS : pas de nouvelle version en tête"
-    [ "$vs" != "$(git show origin/main:index.html | grep -o '?v=[0-9]*' | sort -u)" ] && ok "?v= changé par rapport à main" || ko "?v= identique à main"
+    git diff --quiet origin/main -- index.html && ko "index.html identique à main : empreintes inchangées" || ok "index.html (empreintes) changé par rapport à main"
   else wa "origin/main introuvable : comparaison de livraison sautée"; fi
 fi
 
 # 5. moteur d'animation
 node tests/unit-motion.js > /tmp/verif-motion.log 2>&1 && ok "tests du moteur d'animation" || ko "tests du moteur d'animation (voir /tmp/verif-motion.log)"
 node tests/unit-sw.js > /tmp/verif-sw.log 2>&1 && ok "tests du service worker (hors ligne)" || ko "tests du service worker (voir /tmp/verif-sw.log)"
+node tests/unit-empreintes.js > /tmp/verif-empreintes-tests.log 2>&1 && ok "tests des empreintes et du démarrage différé" || ko "tests des empreintes (voir /tmp/verif-empreintes-tests.log)"
 
 echo "──────────"
 [ $FAIL = 0 ] && echo "VERDICT : ✅ $WARN avertissement(s)" || echo "VERDICT : ❌ $FAIL échec(s), $WARN avertissement(s)"

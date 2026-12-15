@@ -1,6 +1,6 @@
 ---
 name: verif-livraison
-description: Cartoon Instructeur uniquement. Contrôles statiques en une commande (syntaxe, noms globaux en double, clés API, cohérence ?v= / APP_FILES / version / cache, moteur d'animation). À lancer après chaque modification du code et avant tout envoi ; avec --livraison avant un « mets à jour ».
+description: Cartoon Instructeur uniquement. Contrôles statiques en une commande (syntaxe, noms globaux en double, clés API, cohérence des empreintes / APP_FILES / version / cache, moteur d'animation). À lancer après chaque modification du code et avant tout envoi ; avec --livraison avant un « mets à jour ».
 ---
 
 # Vérification avant envoi
@@ -21,8 +21,8 @@ Code de sortie 0 = vert, 1 = au moins un ÉCHEC. Chaque ligne commence par `OK`,
 | const/let/class en double | les scripts partagent les mêmes variables : le 2e fichier ne se charge plus, l'appli entière casse | renommer, ou mieux **réutiliser l'existant** (`git grep -n "nom"`) |
 | nom global déclaré deux fois (ATTENTION) | une `function` en double écrase la première sans bruit (ex. ancien `loadScript`) | garder une seule définition |
 | clé API | une clé publiée = facture pour l'utilisateur | retirer la clé, ne jamais la recopier dans un rapport |
-| un seul ?v= / APP_FILES | sinon l'iPhone garde de vieux fichiers en cache ou un nouveau fichier manque hors ligne | même `?v=` partout ; tout `js/*.js` chargé dans `index.html` ET listé dans `APP_FILES` |
-| `--livraison` : CACHE, APP_VERSIONS, ?v= | sans eux, l'utilisateur ne reçoit pas la mise à jour | `CACHE` +1 dans `sw.js`, nouvelle entrée **en tête** d'`APP_VERSIONS`, nouveau `?v=` |
+| empreintes / APP_FILES | sinon l'iPhone garde de vieux fichiers en cache ou un nouveau fichier manque hors ligne | lancer `node tools/empreintes.js` ; tout `js/*.js` chargé dans `index.html` (avec `defer`) ET listé dans `APP_FILES` |
+| `--livraison` : CACHE, APP_VERSIONS, empreintes | sans eux, l'utilisateur ne reçoit pas la mise à jour | `CACHE` +1 dans `sw.js`, nouvelle entrée **en tête** d'`APP_VERSIONS`, `node tools/empreintes.js` |
 | moteur d'animation | courbes et ressorts faux = toutes les animations faussées | `node tests/unit-motion.js` |
 
 Il vérifie aussi que les copies de l'équipe dans le dépôt ECC (`/home/user/ECC/.claude/agents` et `skills`, ou
