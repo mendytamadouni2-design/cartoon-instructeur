@@ -5,7 +5,8 @@
 ## Le produit
 
 - Appli web installable (PWA) en **JavaScript pur** : aucune compilation, aucune dépendance côté appli, scripts
-  classiques chargés dans l'ordre par `index.html`. Publiée par **GitHub Pages** depuis `main`.
+  classiques **différés** (`defer`, 9.4) chargés dans l'ordre par `index.html` : l'écran s'affiche pendant le
+  chargement du code. Publiée par **GitHub Pages** depuis `main`.
 - Utilisée surtout sur **iPhone** (Safari, appli posée sur l'écran d'accueil) : mémoire limitée, l'appli peut être
   mise en pause dès qu'elle passe en arrière-plan, WebCodecs / WebGL / AudioContext ont des limites propres à iOS.
 - But : fabriquer des vidéos pédagogiques animées, en priorité des **YouTube Shorts / TikTok** (vertical 9:16, < 60 s).
@@ -31,8 +32,9 @@
    (9:16, 16:9, 1:1, 4:5), en montage image par image (WebCodecs) comme en montage en temps réel.
 4. **Jamais de clé API** dans le dépôt. Scan obligatoire avant chaque commit (voir « Contrôles avant envoi »).
 5. Chaque version : nouvelle entrée **en tête** de `APP_VERSIONS` (`js/core.js`). Grosse mise à jour = X.0,
-   petite = X.1, X.2… (dire à l'utilisateur si c'est majeur ou mineur). Changer le `?v=` de **tous** les scripts
-   dans `index.html` et `CACHE` dans `sw.js`. Tout nouveau fichier JS est ajouté à `index.html` **et** à
+   petite = X.1, X.2… (dire à l'utilisateur si c'est majeur ou mineur). Lancer `node tools/empreintes.js`
+   (chaque fichier porte l'empreinte de son contenu en `?v=` : seuls les fichiers modifiés sont retéléchargés)
+   et changer `CACHE` dans `sw.js`. Tout nouveau fichier JS est ajouté à `index.html` (avec `defer`) **et** à
    `APP_FILES` dans `sw.js`.
 6. Commentaires YouTube montrés dans une vidéo : **uniquement de vrais commentaires**, jamais inventés.
 7. Ne jamais désactiver, sauter ou affaiblir un test pour obtenir du vert. Un test rouge a une cause : on la trouve.

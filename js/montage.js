@@ -88,11 +88,25 @@ function roundRectPath(ctx, x, y, w, h, r) {
 }
 // Retour à la ligne au mot ; la ponctuation française (« ? », « ! », « : », « ; », « » ») reste collée au mot
 // précédent par une espace insécable : jamais un « ? » seul en début de ligne.
+// 9.4 : les mêmes textes sont redécoupés à chaque image du montage ; on garde le résultat (et les mesures) en mémoire.
+const wrapLinesCache = new Map(), measureTextCache = new Map();
+function measureCached(ctx, text) {
+    const key = ctx.font + '|' + text;
+    if (measureTextCache.has(key)) return measureTextCache.get(key);
+    if (measureTextCache.size >= 600) measureTextCache.clear();
+    const w = ctx.measureText(text).width;
+    measureTextCache.set(key, w);
+    return w;
+}
 function wrapLines(ctx, text, maxWidth) {
+    const cacheKey = ctx.font + '|' + maxWidth + '|' + text;
+    if (wrapLinesCache.has(cacheKey)) return wrapLinesCache.get(cacheKey);
     const words = String(text).replace(/ +([?!:;»])/g, '\u00a0$1').replace(/(«) +/g, '$1\u00a0').split(/[ \t\n\r]+/).filter(Boolean), lines = [];
     let cur = '';
-    for (const w of words) { const test = cur ? cur + ' ' + w : w; if (ctx.measureText(test).width > maxWidth && cur) { lines.push(cur); cur = w; } else cur = test; }
+    for (const w of words) { const test = cur ? cur + ' ' + w : w; if (measureCached(ctx, test) > maxWidth && cur) { lines.push(cur); cur = w; } else cur = test; }
     if (cur) lines.push(cur);
+    if (wrapLinesCache.size >= 300) wrapLinesCache.clear();
+    wrapLinesCache.set(cacheKey, lines);
     return lines;
 }
 const easeOut = x => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
@@ -227,23 +241,34 @@ function safeZone(cw, ch) {
     const on = state.safeZones !== false && ch / cw > 1.3;
     return on ? { on, cx: cw * 0.44, maxW: cw * 0.76, capY: ch * 0.66, top: ch * 0.1 } : { on, cx: cw / 2, maxW: cw * 0.9, capY: null, top: 0 };
 }
+// 9.4 : la taille et les largeurs d'un groupe de mots ne changent pas d'une image à l'autre ; on les calcule une fois.
+const wordCaptionsLayoutCache = new WeakMap();
 function drawWordCaptions(ctx, cw, ch, groups, t) {
     if (!groups.length || t < groups[0].start - 0.05) return;
     const g = groups.find(gr => t >= gr.start - 0.05 && t < gr.end);
     if (!g) return;
     const base = Math.min(cw, ch);
-    let fs = Math.round(base * 0.085);
     ctx.save();
-    const setFont = () => { ctx.font = '900 ' + fs + 'px ' + captionFontFamily(); };
-    setFont();
+    const family = captionFontFamily();
     const text = g.words.map(w => w.text).join(' ');
     const sz = safeZone(cw, ch);
-    while (ctx.measureText(text).width > sz.maxW && fs > 18) { fs -= 2; setFont(); }
+    let layout = wordCaptionsLayoutCache.get(g);
+    if (!layout || layout.cw !== cw || layout.ch !== ch || layout.family !== family || layout.text !== text || layout.maxW !== sz.maxW) {
+        let fs = Math.round(base * 0.085);
+        const setFont = () => { ctx.font = '900 ' + fs + 'px ' + family; };
+        setFont();
+        while (measureCached(ctx, text) > sz.maxW && fs > 18) { fs -= 2; setFont(); }
+        const widths = g.words.map((w, i) => measureCached(ctx, w.text + (i < g.words.length - 1 ? ' ' : '')));
+        layout = { cw, ch, family, text, maxW: sz.maxW, fs, widths, total: measureCached(ctx, text) };
+        wordCaptionsLayoutCache.set(g, layout);
+    }
+    const fs = layout.fs;
+    ctx.font = '900 ' + fs + 'px ' + family;
     const pop = easeOut((t - g.start) / 0.12);
     const y = sz.capY || ch * (isWhiteboard() ? 0.84 : 0.8);
     ctx.translate(sz.cx, y); ctx.scale(0.85 + 0.15 * pop, 0.85 + 0.15 * pop); ctx.translate(-sz.cx, -y);
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineJoin = 'round';
-    let x = sz.cx - ctx.measureText(text).width / 2;
+    let x = sz.cx - layout.total / 2;
     g.words.forEach((w, i) => {
         const piece = w.text + (i < g.words.length - 1 ? ' ' : '');
         const active = t >= w.start - 0.03;
@@ -251,7 +276,7 @@ function drawWordCaptions(ctx, cw, ch, groups, t) {
         ctx.strokeText(piece, x, y);
         ctx.fillStyle = active && t < w.end + 0.15 ? accentColor() : '#fff';
         ctx.fillText(piece, x, y);
-        x += ctx.measureText(piece).width;
+        x += layout.widths[i];
     });
     ctx.restore();
 }
@@ -429,10 +454,16 @@ function drawSketchLabel(ctx, area, text, alpha) {
 }
 
 // ─────────────── Habillage : intro, titres de parties, fin, logo ───────────────
+// 9.4 : le dégradé des cartes de titre est le même à chaque image ; on le garde par taille d'image.
+let titleGradientCache = null, titleGradientKey = '';
 function drawTitleCard(ctx, cw, ch, title, t, kind) {
     const wb = isWhiteboard();
     if (wb) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cw, ch); }
-    else { const gr = ctx.createLinearGradient(0, 0, cw, ch); gr.addColorStop(0, '#1D2433'); gr.addColorStop(1, '#2E3A55'); ctx.fillStyle = gr; ctx.fillRect(0, 0, cw, ch); }
+    else {
+        const key = cw + 'x' + ch;
+        if (!titleGradientCache || titleGradientKey !== key) { titleGradientCache = ctx.createLinearGradient(0, 0, cw, ch); titleGradientCache.addColorStop(0, '#1D2433'); titleGradientCache.addColorStop(1, '#2E3A55'); titleGradientKey = key; }
+        ctx.fillStyle = titleGradientCache; ctx.fillRect(0, 0, cw, ch);
+    }
     const base = Math.min(cw, ch);
     let fs = Math.round(base * (kind === 'intro' ? 0.12 : 0.095));
     ctx.save();

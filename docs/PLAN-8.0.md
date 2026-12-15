@@ -1,3 +1,5 @@
+> Document historique du plan de la version 8.0, conservé pour mémoire. Les règles actuelles sont dans CLAUDE.md.
+
 # Plan de la version 8.0 (grosse mise à jour)
 
 Document de travail : ce qui a été décidé pour la 8.0, à relire avant de commencer.

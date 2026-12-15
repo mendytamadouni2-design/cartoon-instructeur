@@ -55,6 +55,15 @@ const ok = body => Object.defineProperty(new Response(body, { status: 200 }), 't
     await sw.install();
     const n = [...sw.store.keys()].length, total = JSON.parse(SRC.match(/APP_FILES = (\[[^\]]*\])/)[1].replace(/'/g, '"')).length;
     check(n === total - 1 && ![...sw.store.keys()].some(k => k.includes('boite.js')), 'installation : un fichier en échec n\'empêche pas de garder les autres hors ligne (' + n + '/' + total + ')');
+    // 9.4 : les grosses bibliothèques d'icônes ne sont plus précachées ; elles sont gardées après leur première utilisation
+    check(![...sw.store.keys()].some(k => k.includes('icons.json') || k.includes('emoji3d.json')), 'installation : icons.json et emoji3d.json ne sont pas précachés');
+    let enLigne = true;
+    sw = loadSw(async () => { if (!enLigne) throw new TypeError('Load failed'); return ok('ICONES'); });
+    r = await sw.get('data/icons.json');
+    check(r.status === 200 && r.body === 'ICONES', 'icônes demandées en ligne : servies et gardées en cache');
+    enLigne = false;
+    r = await sw.get('data/icons.json');
+    check(r.status === 200 && r.body === 'ICONES', 'icônes redemandées hors ligne : servies depuis le cache');
     console.log(failures ? '\n❌ ' + failures + ' vérification(s) en échec' : '\n✅ Tous les tests du service worker passent');
     process.exit(failures ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
